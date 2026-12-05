@@ -1221,11 +1221,9 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 			// Laeuft die Patrol (oder lief sie vor einem Neustart von IP-Symcon - der Buffer ist
 			// dann leer), startet sie mit der aktuellen Konfiguration neu
 			if ((bool)$this->GetValue('PatrolActive') && $this->ReadPropertyBoolean('Active')) {
-				$error = $this->patrolStart();
-				if ($error !== '') {
-					$this->LogMessage($error, KL_WARNING);
-				}
+				$this->patrolStart();
 			} else {
+				$this->SendDebug("UnifiPDevice", "Patrol: bereit, " . count($this->patrolSteps()) . " Preset(s) - Start ueber die Variable Patrol oder die Kachel", 0);
 				$this->patrolSetState('off');
 			}
 		}
@@ -1239,17 +1237,23 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 			return $this->patrolStart();
 		}
 
+		// Liefert '' oder den Grund, warum die Patrol nicht startet (auch im Debug und Meldungsfenster)
 		private function patrolStart(): string
 		{
+			$steps = $this->patrolSteps();
+			$error = '';
 			if (!$this->patrolConfigured() || !$this->ReadPropertyBoolean('Active')) {
-				return $this->Translate('Patrol is not enabled for this instance.');
-			}
-			if (count($this->patrolSteps()) < 2) {
+				$error = $this->Translate('Patrol is not enabled for this instance.');
+			} elseif (count($steps) < 2) {
 				$this->patrolStop('');
-				return $this->Translate('Patrol needs at least two presets from the preset list.');
+				$error = $this->Translate('Patrol needs at least two presets from the preset list.');
+			} elseif (!$this->patrolLock(15000)) {
+				$error = $this->Translate('Patrol is busy, please try again.');
 			}
-			if (!$this->patrolLock(15000)) {
-				return $this->Translate('Patrol is busy, please try again.');
+			if ($error !== '') {
+				$this->SendDebug("UnifiPDevice", "Patrol: Start abgelehnt - " . $error, 0);
+				$this->LogMessage($error, KL_WARNING);
+				return $error;
 			}
 			try {
 				$smart = $this->privApiAvailable();
@@ -1268,6 +1272,8 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 				}
 				$this->patrolSave($st);
 				$this->SetValue('PatrolActive', true);
+				$this->SendDebug("UnifiPDevice", "Patrol: gestartet mit " . json_encode(array_map(fn ($s) => $s['name'] . ' (' . $s['slot'] . ', ' . $s['dwell'] . ' s)', $steps), JSON_UNESCAPED_UNICODE)
+					. ", inoffizielle API: " . ($smart ? 'ja' : 'nein (nur Abfahren)') . ", Auto-Tracking: " . ($st['tracking'] ? 'an' : 'aus'), 0);
 			} finally {
 				$this->patrolUnlock();
 			}
@@ -1290,6 +1296,9 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 		private function patrolHalt(string $reason): void
 		{
 			$wasRunning = $this->patrolRunning();
+			if ($wasRunning) {
+				$this->SendDebug("UnifiPDevice", "Patrol: gestoppt" . ($reason !== '' ? ' - ' . $reason : ''), 0);
+			}
 			$this->SetTimerInterval('PatrolTick', 0);
 			$this->patrolSave(['phase' => 'off']);
 			if ($this->ReadAttributeBoolean('patrolTrackingSet')) {
@@ -1328,6 +1337,7 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 				if (($st['phase'] ?? 'off') === 'off') {
 					return;
 				}
+				$this->SendDebug("UnifiPDevice", "Patrol: Pause - Preset-Befehl aus IP-Symcon", 0);
 				$st['phase'] = 'hold_manual';
 				$st['holdUntil'] = time() + max(10, $this->ReadPropertyInteger('patrolManualHold'));
 				$st['lastPos'] = null;
@@ -1409,6 +1419,7 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 			for ($try = 0; $try < $count; $try++) {
 				$st['idx'] = (int)$st['idx'] % $count;
 				$step = $steps[$st['idx']];
+				$this->SendDebug("UnifiPDevice", "Patrol: fahre " . $step['name'] . " (Slot " . $step['slot'] . ") an, Verweildauer " . $step['dwell'] . " s", 0);
 				$ret = $this->Send('ptzGoto', (string)$step['slot']);
 				if (is_array($ret) && ($ret['ok'] ?? false) === true) {
 					$dwell = $step['dwell'];
@@ -1470,6 +1481,7 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 				if ($motionAware) {
 					$activity = $this->patrolActivity($obs, $st, $now);
 					if ($activity !== '') {
+						$this->SendDebug("UnifiPDevice", "Patrol: Pause (" . $activity . ")", 0);
 						$st['phase'] = 'hold_activity';
 						$st['holdStart'] = $now;
 						$st['lastPoll'] = $now;
@@ -1541,6 +1553,7 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 			$elapsed = max(0, $now - (int)($st['lastPoll'] ?? $now));
 			$st['lastPoll'] = $now;
 			if ($activity === '') {
+				$this->SendDebug("UnifiPDevice", "Patrol: Pause beendet nach " . ($now - (int)$st['holdStart']) . " s", 0);
 				// Wie better-patrol: nach der Pause zum naechsten Preset, nicht zurueck
 				$this->patrolNext($st);
 				return null;
@@ -1571,6 +1584,7 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 				}
 			}
 			if ($now >= (int)$st['holdUntil']) {
+				$this->SendDebug("UnifiPDevice", "Patrol: Pause nach manueller Steuerung beendet", 0);
 				$this->patrolNext($st);
 				return null;
 			}
@@ -1677,6 +1691,8 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 			$items[] = ['type' => 'CheckBox', 'name' => 'patrolEnabled', 'caption' => $this->Translate('Patrol mode')];
 			if (empty($presetOptions)) {
 				$items[] = ['type' => 'Label', 'label' => $this->Translate('Enable PTZ-Presets and apply first, so the presets can be selected here.')];
+			} elseif ($this->ReadPropertyBoolean('patrolEnabled') && count($this->patrolSteps()) < 2) {
+				$items[] = ['type' => 'Label', 'bold' => true, 'label' => $this->Translate('Add at least two presets to the patrol list below, otherwise the patrol cannot start.')];
 			}
 			$items[] = [
 				'type'        => 'List',
@@ -1970,6 +1986,7 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 					}
 					break;
 				case 'PatrolActive':
+					$this->SendDebug("UnifiPDevice", "PatrolActive: New state is " . json_encode((bool)$Value), 0);
 					$error = $this->patrolSetActive((bool)$Value);
 					if ($error !== '') {
 						echo $error;
