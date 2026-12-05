@@ -84,6 +84,8 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 			$this->RegisterPropertyBoolean( 'patrolHomeOnStop', false );
 			// true, solange das Modul Auto-Tracking eingeschaltet hat (muss beim Stopp zurueck)
 			$this->RegisterAttributeBoolean( 'patrolTrackingSet', false );
+			// Wert von "Rueckkehr zur Ausgangsposition" (ms), den die Patrol abgeschaltet hat; 0 = nichts zu tun
+			$this->RegisterAttributeInteger( 'patrolReturnHomeMs', 0 );
 			$this->RegisterAttributeBoolean( 'supportFullHDSnapshot', false );
 			$this->RegisterAttributeString( 'prevValues4Privacy', '' );
 			$this->RegisterTimer( 'Collect Data', 0, "UNIFIPDV_getData(\$_IPS['TARGET']);" );
@@ -441,6 +443,8 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 					case 'privApi_getPtzHome':
 					case 'privApi_getPtzPosition':
 					case 'privApi_setAutoTracking':
+					case 'privApi_setReturnHome':
+					case 'ptzStopBuiltinPatrol':
 						$ret = @unserialize($data);
 						$this->SendDebug("UnifiPDevice", $api . ": ret=" . json_encode($ret), 0);
 						return $ret;
@@ -1082,10 +1086,14 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 		public function MessageSink(int $TimeStamp, int $SenderID, int $Message, array $Data): void
 		{
 			// Die Variable PatrolActive bleibt an: nach dem Neustart laeuft die Patrol weiter
-			if ($Message === IPS_KERNELSHUTDOWN && $this->ReadAttributeBoolean('patrolTrackingSet')) {
-				$this->SetTimerInterval('PatrolTick', 0);
+			if ($Message !== IPS_KERNELSHUTDOWN) {
+				return;
+			}
+			$this->SetTimerInterval('PatrolTick', 0);
+			if ($this->ReadAttributeBoolean('patrolTrackingSet')) {
 				$this->patrolDisableTracking();
 			}
+			$this->patrolRestoreReturnHome();
 		}
 
 		public function SetPatrolActive(bool $Active): bool
@@ -1270,6 +1278,10 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 				} elseif ($this->ReadAttributeBoolean('patrolTrackingSet')) {
 					$this->patrolDisableTracking();
 				}
+				$this->patrolStopBuiltinPatrol();
+				if ($smart) {
+					$this->patrolDisableReturnHome();
+				}
 				$this->patrolSave($st);
 				$this->SetValue('PatrolActive', true);
 				$this->SendDebug("UnifiPDevice", "Patrol: gestartet mit " . json_encode(array_map(fn ($s) => $s['name'] . ' (' . $s['slot'] . ', ' . $s['dwell'] . ' s)', $steps), JSON_UNESCAPED_UNICODE)
@@ -1304,6 +1316,7 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 			if ($this->ReadAttributeBoolean('patrolTrackingSet')) {
 				$this->patrolDisableTracking();
 			}
+			$this->patrolRestoreReturnHome();
 			if ($wasRunning && $this->ReadPropertyBoolean('patrolHomeOnStop') && $this->ptzEnabled()) {
 				$this->Send('ptzGoto', '-1');
 			}
@@ -1323,6 +1336,54 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 				$this->WriteAttributeBoolean('patrolTrackingSet', false);
 			} else {
 				$this->LogMessage($this->Translate('Patrol: auto-tracking could not be disabled.'), KL_WARNING);
+			}
+		}
+
+		// Eine Protect-eigene Patrol wuerde gegen diese Patrol arbeiten
+		private function patrolStopBuiltinPatrol(): void
+		{
+			$ret = $this->Send('ptzStopBuiltinPatrol', '');
+			if (!is_array($ret) || ($ret['active'] ?? null) === null) {
+				return;
+			}
+			if (($ret['ok'] ?? false) === true) {
+				$this->SendDebug("UnifiPDevice", "Patrol: Protect-Patrol (Slot " . $ret['active'] . ") gestoppt", 0);
+			} else {
+				$this->LogMessage(sprintf($this->Translate('Patrol: the built-in Protect patrol (slot %d) could not be stopped.'), $ret['active']), KL_WARNING);
+			}
+		}
+
+		/**
+		 * Ist in Protect "Rueckkehr zur Ausgangsposition" aktiv und kuerzer als die Verweildauer,
+		 * faehrt die Kamera mitten im Halt auf Home. Die Patrol schaltet sie daher ab und merkt
+		 * sich den Wert; patrolRestoreReturnHome stellt ihn bei Stopp und Herunterfahren wieder her.
+		 */
+		private function patrolDisableReturnHome(): void
+		{
+			$ms = $this->patrolObserve(false)['returnHomeMs'] ?? null;
+			if (!is_int($ms) || $ms <= 0) {
+				return;
+			}
+			if ($this->Send('privApi_setReturnHome', json_encode(['ms' => null])) === true) {
+				$this->WriteAttributeInteger('patrolReturnHomeMs', $ms);
+				$this->SendDebug("UnifiPDevice", "Patrol: Rueckkehr zur Ausgangsposition (" . round($ms / 1000) . " s) fuer die Dauer der Patrol abgeschaltet", 0);
+			} else {
+				$this->LogMessage($this->Translate('Patrol: the return to home position could not be disabled; the camera may leave a preset before its dwell time ends.'), KL_WARNING);
+			}
+		}
+
+		// Bleibt das Zuruecksetzen erfolglos, bleibt der Wert gemerkt und der naechste Stopp versucht es erneut
+		private function patrolRestoreReturnHome(): void
+		{
+			$ms = $this->ReadAttributeInteger('patrolReturnHomeMs');
+			if ($ms <= 0) {
+				return;
+			}
+			if ($this->Send('privApi_setReturnHome', json_encode(['ms' => $ms])) === true) {
+				$this->WriteAttributeInteger('patrolReturnHomeMs', 0);
+				$this->SendDebug("UnifiPDevice", "Patrol: Rueckkehr zur Ausgangsposition (" . round($ms / 1000) . " s) wiederhergestellt", 0);
+			} else {
+				$this->LogMessage(sprintf($this->Translate('Patrol: the return to home position (%d s) could not be restored.'), (int)round($ms / 1000)), KL_WARNING);
 			}
 		}
 
