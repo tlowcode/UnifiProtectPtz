@@ -97,6 +97,7 @@ Erstellt einen neuen Snapshot der Kamera (nur Gerätetyp Kamera).
 
 `bool UNIFIPDV_GotoPreset(integer $InstanzID, integer $Slot);`
 Fährt die Kamera auf ein PTZ-Preset (-1 = Home). Nur für Slots aus der aktuellen Preset-Liste; liefert `true`, wenn der Controller den Befehl angenommen hat. Setzt danach die Variable `Preset`.
+Ist der Slot auf der Kamera nicht belegt, liefert die Funktion `false` und schreibt eine Warnung ins Meldungsfenster. Die Kachel markiert das Preset gelb. Bei aktivierter inoffizieller API wird die Preset-Liste sofort neu gelesen, sonst muss das Preset in UniFi Protect gespeichert oder aus der manuellen Liste entfernt werden. Beim Schalten über Variable oder Kachel erscheint die Meldung zusätzlich in der Visualisierung.
 
 `void UNIFIPDV_Send(integer $InstanzID, string $Api, string $Param1);`
 Interne Sende-Funktion zum Gateway (z.B. `getStreams`, `getSnapshot`); wird von den Formular-Buttons verwendet.
