@@ -1211,7 +1211,7 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 			} elseif (in_array(IPS_KERNELSHUTDOWN, $this->GetMessageList()[0] ?? [], true)) {
 				$this->UnregisterMessage(0, IPS_KERNELSHUTDOWN);
 			}
-			$this->MaintainVariable('PatrolActive', $this->Translate('Patrol'), VARIABLETYPE_BOOLEAN, ['PRESENTATION' => VARIABLE_PRESENTATION_SWITCH, 'ICON' => 'route'], self::PATROL_POSITION, $on);
+			$this->MaintainVariable('PatrolActive', $this->Translate('Patrol'), VARIABLETYPE_BOOLEAN, ['PRESENTATION' => VARIABLE_PRESENTATION_SWITCH], self::PATROL_POSITION, $on);
 			$this->MaintainVariable('PatrolState', $this->Translate('Patrol state'), VARIABLETYPE_STRING, $this->patrolStatePresentation(), self::PATROL_POSITION + 1, $on);
 			if (!$on) {
 				$this->SetTimerInterval('PatrolTick', 0);
