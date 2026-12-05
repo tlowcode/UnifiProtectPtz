@@ -135,7 +135,10 @@
             "Patrol stopped: none of the patrol presets exist on the camera.": "Patrol gestoppt: Keines der Patrol-Presets existiert auf der Kamera.",
             "Patrol: preset \"%s\" (slot %d) does not exist on the camera and is skipped.": "Patrol: Preset \"%s\" (Slot %d) existiert auf der Kamera nicht und wird übersprungen.",
             "Patrol: moving to preset \"%s\" (slot %d) failed, retrying.": "Patrol: Anfahren von Preset \"%s\" (Slot %d) fehlgeschlagen, neuer Versuch folgt.",
-            "Add at least two presets to the patrol list below, otherwise the patrol cannot start.": "Mindestens zwei Presets in die Patrol-Liste unten eintragen, sonst kann die Patrol nicht starten."
+            "Add at least two presets to the patrol list below, otherwise the patrol cannot start.": "Mindestens zwei Presets in die Patrol-Liste unten eintragen, sonst kann die Patrol nicht starten.",
+            "Patrol: the built-in Protect patrol (slot %d) could not be stopped.": "Patrol: Die Protect-eigene Patrol (Slot %d) konnte nicht gestoppt werden.",
+            "Patrol: the return to home position could not be disabled; the camera may leave a preset before its dwell time ends.": "Patrol: Die Rückkehr zur Ausgangsposition konnte nicht abgeschaltet werden; die Kamera verlässt ein Preset eventuell vor Ablauf der Verweildauer.",
+            "Patrol: the return to home position (%d s) could not be restored.": "Patrol: Die Rückkehr zur Ausgangsposition (%d s) konnte nicht wiederhergestellt werden."
         }
     }
 }

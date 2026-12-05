@@ -386,6 +386,12 @@ declare(strict_types=1);
 						return serialize($this->privApi_getPtzHome($data->ID));
 					case 'privApi_getPtzPosition':
 						return serialize($this->privApi_enabled() ? $this->privApi_getPtzPosition($data->ID) : null);
+					case 'privApi_setReturnHome':
+						$payload = json_decode((string)$data->Param1, true);
+						$ms = $payload['ms'] ?? null;
+						return serialize($this->privApi_setReturnHome($data->ID, is_numeric($ms) ? (int)$ms : null));
+					case 'ptzStopBuiltinPatrol':
+						return serialize($this->ptzStopBuiltinPatrol($data->ID));
 					case 'privApi_setAutoTracking':
 						$payload = json_decode((string)$data->Param1, true);
 						$zoom = $payload['zoom'] ?? null;
@@ -704,6 +710,24 @@ declare(strict_types=1);
 			} while ($retry < $maxRetries);
 
 			return ['code' => 429, 'body' => ''];
+		}
+
+		/**
+		 * Stoppt eine laufende Protect-eigene Patrol (activePatrolSlot), damit sie nicht gegen die
+		 * Patrol des Moduls arbeitet. active: der gestoppte Patrol-Slot oder null, wenn keine lief.
+		 */
+		private function ptzStopBuiltinPatrol(string $cameraID): array {
+			if ($cameraID === '') {
+				return ['active' => null, 'ok' => false];
+			}
+			$cam = $this->getApiData('/cameras/' . rawurlencode($cameraID));
+			$slot = is_array($cam) ? ($cam['activePatrolSlot'] ?? null) : null;
+			if (!is_numeric($slot)) {
+				return ['active' => null, 'ok' => true];
+			}
+			$res = $this->postApiNoContent('/cameras/' . rawurlencode($cameraID) . '/ptz/patrol/stop');
+			$this->SendDebug("UnifiPGW", "ptzStopBuiltinPatrol: slot=" . (int)$slot . ", code=" . $res['code'], 0);
+			return ['active' => (int)$slot, 'ok' => $res['code'] === 204];
 		}
 
 		/**
@@ -1956,6 +1980,7 @@ declare(strict_types=1);
             'lastMotion'      => 0,
             'tracking'        => false,
             'trackingCapable' => false,
+            'returnHomeMs'    => null,
             'position'        => null,
         ];
         if ($this->privApi_enabled() == false || $deviceId === '') {
@@ -1971,6 +1996,8 @@ declare(strict_types=1);
             $state['lastMotion'] = is_numeric($cam['lastMotion'] ?? null) ? (int)$cam['lastMotion'] : 0;
             $state['tracking'] = !empty($cam['isAutoTracking']) || !empty($cam['isPtzAutoTracking']) || !empty($cam['isTracking']);
             $state['trackingCapable'] = !empty($cam['smartDetectSettings']['autoTrackingObjectTypes']);
+            $returnHome = $cam['ptz']['returnHomeAfterInactivityMs'] ?? null;
+            $state['returnHomeMs'] = is_numeric($returnHome) ? (int)$returnHome : null;
         }
         if ($withPosition) {
             $state['position'] = $this->privApi_getPtzPosition($deviceId);
@@ -2001,6 +2028,20 @@ declare(strict_types=1);
      * Auto-Tracking ein- (Objekttypen) oder ausschalten ([]). zoom null laesst die Einstellung
      * der Kamera unveraendert und wird nur beim Einschalten gesendet.
      */
+    /**
+     * "Rueckkehr zur Ausgangsposition" (ptz.returnHomeAfterInactivityMs) setzen; null schaltet sie ab.
+     * Ist sie kuerzer als die Verweildauer, faehrt die Kamera sonst mitten im Halt auf Home.
+     */
+    private function privApi_setReturnHome(string $deviceId, ?int $ms): bool
+    {
+        if ($this->privApi_enabled() == false || $deviceId === '') {
+            return false;
+        }
+        $ret = $this->privApi_http('/cameras/' . rawurlencode($deviceId), 'PATCH', ['ptz' => ['returnHomeAfterInactivityMs' => $ms]], false, false);
+        $this->SendDebug("UnifiPGW", "privApi_setReturnHome: ms=" . json_encode($ms) . ", ok=" . ($ret !== false ? 'true' : 'false'), 0);
+        return $ret !== false;
+    }
+
     private function privApi_setAutoTracking(string $deviceId, array $types, ?bool $zoom): bool
     {
         if ($this->privApi_enabled() == false || $deviceId === '') {
