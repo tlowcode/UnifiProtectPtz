@@ -1012,6 +1012,11 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 					return;
 				}
 				$rows = $ret;
+				// Home (Slot -1) gibt es laut Integration API immer, die inoffizielle Liste
+				// fuehrt es aber nicht; ohne Namen wird es in ptzNormalizePresets zu "Home"
+				if (!in_array(-1, array_map('intval', array_column($rows, 'slot')), true)) {
+					$rows[] = ['slot' => -1, 'name' => ''];
+				}
 			} else {
 				$rows = json_decode($this->ReadPropertyString('ptzPresetList'), true);
 				if (!is_array($rows)) {
@@ -1111,7 +1116,7 @@ require_once __DIR__ . '/../libs/UnifiProtectTile.php';
 				$ptzItems[] = array( 'type' => 'Label', 'label' => $this->Translate('Moves a PTZ camera to a saved preset. The variable holds the last preset sent, not the current position.') );
 				$ptzItems[] = array( 'type' => 'CheckBox', 'name' => 'ptzPresets', 'caption' => $this->Translate('PTZ-Presets') );
 				if ($privApiAvailable) {
-					$ptzItems[] = array( 'type' => 'Label', 'label' => $this->Translate('Preset names are read from the controller via the unofficial API. Empty slots are not shown.') );
+					$ptzItems[] = array( 'type' => 'Label', 'label' => $this->Translate('Preset names are read from the controller via the unofficial API. Home is always offered, empty slots are not shown.') );
 				} else {
 					$ptzItems[] = array( 'type' => 'Label', 'label' => $this->Translate('The unofficial API is not enabled in the gateway: enter the preset slots and names manually (slot -1 = Home, 0 and up = further presets).') );
 					$ptzItems[] = array(

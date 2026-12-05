@@ -46,7 +46,7 @@ ID-Anzeigen | ID als Variable anlegen
 Stream Niedrig/Mittel/Hoch | Stream in entsprechender Auflösung anlegen (Schaltet auch Stream in Unifi Protect ein/aus!!)
 Snapshot-Timer aktiv / Snapshot-Timer (s) | Snapshot der Kamera zyklisch aktualisieren
 Snapshot deaktivieren | Für Fremdkameras (z.B. ONVIF), die keinen Snapshot liefern: entfernt Snapshot-Variable, Medienobjekt und Kachel-Buttons
-Block "PTZ-Presets" | Nur Kamera: Checkbox "PTZ-Presets" legt die Variable `Preset` und die Preset-Chips in der Kachel an. Angefahren wird über die offizielle API. Die Namen kommen bei aktivierter inoffizieller API vom Controller, sonst aus einer manuellen Liste (Slot/Name; Slot -1 = Home, ab 0 weitere Presets). Leere Slots werden nicht angezeigt
+Block "PTZ-Presets" | Nur Kamera: Checkbox "PTZ-Presets" legt die Variable `Preset` und die Preset-Chips in der Kachel an. Angefahren wird über die offizielle API. Die Namen kommen bei aktivierter inoffizieller API vom Controller (Home wird dabei immer ergänzt, da die Liste des Controllers es nicht enthält), sonst aus einer manuellen Liste (Slot/Name; Slot -1 = Home, ab 0 weitere Presets). Leere Slots werden nicht angezeigt
 Block "Inoffizielle API" | Einzeln aktivierbare Funktionen der inoffiziellen Protect-API — Kamera: Privatsphäre-Schalter und Aufzeichnungs-Modus; UP-AirQuality: die einzelnen Luftqualitätswerte. Nur bedienbar, wenn die inoffizielle API im Gateway aktiviert und konfiguriert ist
 Anzeigename der Kachel (optional) | Überschreibt nur den Titel der HTML-Kachel; Instanz und Gerät werden nicht umbenannt
 Temperatur/Luftfeuchtigkeit/… | Je nach Gerätetyp (UP-Sense, UP-AirQuality): Messwert-Variablen per Checkbox aktivieren
